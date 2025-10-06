@@ -1,0 +1,313 @@
++*In[12]:*+
+[source, ipython3]
+----
+import pandas as pd
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, root_mean_squared_error
+import matplotlib.pyplot as plt
+
+
+load_file = 'cardiff-east_swales.csv'
+load_df = pd.read_csv(load_file, parse_dates=['Timestamp'])
+load_df.set_index('Timestamp', inplace=True)
+load_df_hourly = load_df.resample('h').mean()
+print("Load hourly shape:", load_df_hourly.shape)# Downsample load to hourly averages
+weather_file = 'open-meteo.csv'
+weather_df = pd.read_csv(weather_file, parse_dates=['time'])
+weather_df.set_index('time', inplace=True)
+print("Weather shape:", weather_df.shape)
+# Merge
+merged_df = load_df_hourly.join(weather_df, how='inner')
+print("Merged shape before fillna:", merged_df.shape)
+#fill
+merged_df.ffill(inplace=True)
+merged_df.bfill(inplace=True)
+print("Merged shape after fillna:", merged_df.shape)
+
+
+merged_df['Net_Demand_lag_1h'] = merged_df['Net Demand'].shift(1)#1-hour lag feature for Net Demand only (drop 24h lag)
+merged_df.dropna(subset=['Net Demand', 'Net_Demand_lag_1h'], inplace=True)# Drop rows with NaN values in target or lag features
+print("Merged shape after dropna:", merged_df.shape)
+X = merged_df.drop(columns=['Net Demand'])
+y = merged_df['Net Demand']
+print("Features shape:", X.shape)
+print("Target shape:", y.shape)
+
+#(80% train, 20% test) 
+split_idx = int(len(X) * 0.8)
+X_train, X_test = X.iloc[:split_idx], X.iloc[split_idx:]
+y_train, y_test = y.iloc[:split_idx], y.iloc[split_idx:]
+model = RandomForestRegressor(n_estimators=100, random_state=42)
+model.fit(X_train, y_train)
+y_pred = model.predict(X_test)
+mae = mean_absolute_error(y_test, y_pred)
+rmse = root_mean_squared_error(y_test, y_pred)
+
+print(f'Mean Absolute Error (MAE): {mae:.3f}')
+print(f'Root Mean Squared Error (RMSE): {rmse:.3f}')
+
+# Plot actual vs predicted Net Demand
+plt.figure(figsize=(12,6))
+plt.plot(y_test.index, y_test, label='Actual Net Demand')
+plt.plot(y_test.index, y_pred, label='Predicted Net Demand', alpha=0.7)
+plt.legend()
+plt.title('Actual vs Predicted Net Demand')
+plt.xlabel('Time')
+plt.ylabel('Net Demand')
+plt.show()
+
+
+plt.figure(figsize=(10,6))
+plt.barh(X.columns, model.feature_importances_)
+plt.title('Feature Importances')
+plt.show()
+
+----
+
+
++*Out[12]:*+
+----
+Load hourly shape: (7, 7)
+Weather shape: (62, 6)
+Merged shape before fillna: (7, 13)
+Merged shape after fillna: (7, 13)
+Merged shape after dropna: (6, 14)
+Features shape: (6, 13)
+Target shape: (6,)
+Mean Absolute Error (MAE): 25.758
+Root Mean Squared Error (RMSE): 26.441
+
+![png](output_0_1.png)
+
+![png](output_0_2.png)
+----
+
+
++*In[14]:*+
+[source, ipython3]
+----
+import pandas as pd
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, root_mean_squared_error
+import matplotlib.pyplot as plt
+
+# Load load data and set datetime index
+load_file = 'cardiff-east_swales.csv'
+load_df = pd.read_csv(load_file, parse_dates=['Timestamp'])
+load_df.set_index('Timestamp', inplace=True)
+
+# Downsample load to hourly averages
+load_df_hourly = load_df.resample('h').mean()
+
+# Load weather forecast data and set datetime index
+weather_file = 'open-meteo.csv'
+weather_df = pd.read_csv(weather_file, parse_dates=['time'])
+weather_df.set_index('time', inplace=True)
+
+# Merge datasets on datetime index, inner join to keep only common times
+merged_df = load_df_hourly.join(weather_df, how='inner')
+
+# Fill missing weather data forward and backward
+merged_df.ffill(inplace=True)
+merged_df.bfill(inplace=True)
+
+# Create time-based features
+merged_df['hour'] = merged_df.index.hour
+merged_df['dayofweek'] = merged_df.index.dayofweek
+
+# Create 1-hour lag feature for load
+merged_df['Net_Demand_lag_1h'] = merged_df['Net Demand'].shift(1)
+
+# Drop rows with NaN in target or lag features
+merged_df.dropna(subset=['Net Demand', 'Net_Demand_lag_1h'], inplace=True)
+
+# Define features and target
+X = merged_df.drop(columns=['Net Demand'])
+y = merged_df['Net Demand']
+
+print("Features included:", X.columns.tolist())
+
+# Split into train/test sets without shuffle
+split_idx = int(len(X) * 0.8)
+X_train, X_test = X.iloc[:split_idx], X.iloc[split_idx:]
+y_train, y_test = y.iloc[:split_idx], y.iloc[split_idx:]
+
+# Train Random Forest
+model = RandomForestRegressor(n_estimators=100, random_state=42)
+model.fit(X_train, y_train)
+
+# Predict on test set
+y_pred = model.predict(X_test)
+
+# Evaluate
+mae = mean_absolute_error(y_test, y_pred)
+rmse = root_mean_squared_error(y_test, y_pred)
+
+print(f'MAE: {mae:.3f}')
+print(f'RMSE: {rmse:.3f}')
+
+# Plot actual vs predicted
+plt.figure(figsize=(12,6))
+plt.plot(y_test.index, y_test, label='Actual Net Demand')
+plt.plot(y_test.index, y_pred, label='Predicted Net Demand', alpha=0.7)
+plt.legend()
+plt.title('Actual vs Predicted Net Demand')
+plt.xlabel('Time')
+plt.ylabel('Net Demand')
+plt.show()
+
+# Feature importances
+plt.figure(figsize=(10,6))
+plt.barh(X.columns, model.feature_importances_)
+plt.title('Feature Importances')
+plt.show()
+
+----
+
+
++*Out[14]:*+
+----
+Features included: ['Generation', 'Import', 'Solar', 'Wind', 'STOR', 'Other', 'temperature_2m (°C)', 'relative_humidity_2m (%)', 'precipitation_probability (%)', 'precipitation (mm)', 'wind_speed_10m (km/h)', 'cloud_cover (%)', 'hour', 'dayofweek', 'Net_Demand_lag_1h']
+MAE: 25.873
+RMSE: 26.583
+
+![png](output_1_1.png)
+
+![png](output_1_2.png)
+----
+
+
++*In[20]:*+
+[source, ipython3]
+----
+import numpy as np
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+
+# Persistence model prediction: lag-1h value as prediction for current hour
+y_pred_persistence = y_test.shift(1).bfill()
+
+# Evaluate persistence baseline
+mae_persistence = mean_absolute_error(y_test, y_pred_persistence)
+rmse_persistence = np.sqrt(mean_squared_error(y_test, y_pred_persistence))
+
+print(f'Persistence Baseline MAE: {mae_persistence:.3f}')
+print(f'Persistence Baseline RMSE: {rmse_persistence:.3f}')
+
+----
+
+
++*Out[20]:*+
+----
+Persistence Baseline MAE: 6.639
+Persistence Baseline RMSE: 9.389
+----
+
+
++*In[24]:*+
+[source, ipython3]
+----
+param_dist = {
+    'n_estimators': [50, 100, 200],
+    'max_depth': [None, 5, 10, 20],
+    'min_samples_split': [2, 5, 10],
+    'min_samples_leaf': [1, 2, 4],
+    'max_features': ['sqrt', 'log2', None]  # Removed 'auto'
+}
+from sklearn.model_selection import RandomizedSearchCV
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, root_mean_squared_error
+
+rf = RandomForestRegressor(random_state=42)
+
+param_dist = {
+    'n_estimators': [50, 100, 200],
+    'max_depth': [None, 5, 10, 20],
+    'min_samples_split': [2, 5, 10],
+    'min_samples_leaf': [1, 2, 4],
+    'max_features': ['sqrt', 'log2', None]
+}
+
+random_search = RandomizedSearchCV(
+    estimator=rf,
+    param_distributions=param_dist,
+    n_iter=20,
+    cv=3,
+    verbose=2,
+    n_jobs=-1,
+    scoring='neg_mean_absolute_error',
+    random_state=42
+)
+
+random_search.fit(X_train, y_train)
+
+print(f'Best params: {random_search.best_params_}')
+print(f'Best MAE (CV): {-random_search.best_score_:.3f}')
+
+best_model = random_search.best_estimator_
+y_pred_best = best_model.predict(X_test)
+
+mae_best = mean_absolute_error(y_test, y_pred_best)
+rmse_best = root_mean_squared_error(y_test, y_pred_best)
+
+print(f'Tuned RF Test MAE: {mae_best:.3f}')
+print(f'Tuned RF Test RMSE: {rmse_best:.3f}')
+
+----
+
+
++*Out[24]:*+
+----
+Fitting 3 folds for each of 20 candidates, totalling 60 fits
+Best params: {'n_estimators': 50, 'min_samples_split': 10, 'min_samples_leaf': 4, 'max_features': 'log2', 'max_depth': 5}
+Best MAE (CV): 2.497
+Tuned RF Test MAE: 25.766
+Tuned RF Test RMSE: 26.608
+----
+
+
++*In[28]:*+
+[source, ipython3]
+----
+from sklearn.linear_model import LinearRegression
+
+# Initialize and train linear regression model
+lr_model = LinearRegression()
+lr_model.fit(X_train, y_train)
+
+# Predict on test set
+y_pred_lr = lr_model.predict(X_test)
+
+# Evaluate linear regression
+mae_lr = mean_absolute_error(y_test, y_pred_lr)
+rmse_lr = root_mean_squared_error(y_test, y_pred_lr)
+
+print(f'Linear Regression Test MAE: {mae_lr:.3f}')
+print(f'Linear Regression Test RMSE: {rmse_lr:.3f}')
+
+# Plot actual vs predicted for linear regression
+plt.figure(figsize=(12,6))
+plt.plot(y_test.index, y_test, label='Actual Net Demand')
+plt.plot(y_test.index, y_pred_lr, label='Linear Regression Prediction', alpha=0.7)
+plt.legend()
+plt.title('Actual vs Predicted Net Demand - Linear Regression')
+plt.xlabel('Time')
+plt.ylabel('Net Demand')
+plt.show()
+
+----
+
+
++*Out[28]:*+
+----
+Linear Regression Test MAE: 3.804
+Linear Regression Test RMSE: 4.960
+
+![png](output_4_1.png)
+----
+
+
++*In[ ]:*+
+[source, ipython3]
+----
+
+----
