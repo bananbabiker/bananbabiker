@@ -42,10 +42,7 @@ Accurate load forecasting is essential for efficient energy system management. T
 - matplotlib
 - numpy
 
-## Contact
 
-For questions or feedback, please open an issue or contact me via GitHub.
-## Hi there 👋
 
 <!--
 **bananbabiker/bananbabiker** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
